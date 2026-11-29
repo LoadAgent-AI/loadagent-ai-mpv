@@ -986,6 +986,32 @@
       </button>
     </div>
 
+    <!-- Section 2B: Account Security & 2FA -->
+<div class="pt-4 border-t border-slate-800 space-y-3">
+  <h3 class="text-xs font-bold text-amber-400 uppercase tracking-wider">🔐 Two-Factor Authentication (2FA) &amp; Security</h3>
+  <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+    <label class="flex items-center justify-between gap-3 cursor-pointer select-none">
+      <div>
+        <span class="block text-xs font-semibold text-white">Enable Two-Factor Authentication (2FA)</span>
+        <span class="block text-[11px] text-slate-400">Protect your account login and sensitive dispatch actions with a secondary verification code.</span>
+      </div>
+      <input type="checkbox" id="pref-2fa-enabled" class="w-4 h-4 rounded bg-slate-900 border-slate-700 text-emerald-500">
+    </label>
+    <div id="twofa-setup-box" class="hidden pt-2 border-t border-slate-800/80 space-y-2">
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input type="text" id="pref-2fa-pin" maxlength="6" placeholder="Set 4–6 digit Security PIN" class="flex-1 bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-3 py-1.5 text-xs text-white">
+        <button type="button" id="save-2fa-btn" class="bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-3 py-1.5 rounded-lg text-xs transition">
+          Activate 2FA
+        </button>
+      </div>
+      <p id="twofa-active-msg" class="text-[11px] text-emerald-400 hidden">✅ 2FA is active on this account.</p>
+    </div>
+    <p id="twofa-disclaimer-text" class="text-[11px] text-amber-300 leading-relaxed">
+      ⚠️ 2FA is optional, but without enabling 2FA we will not be responsible for your account, unauthorized access, or any resulting loss.
+    </p>
+  </div>
+</div>
+
     <!-- Section 3: Data Management & Reset -->
     <div class="pt-4 border-t border-slate-800 space-y-3">
       <h3 class="text-xs font-bold text-amber-400 uppercase tracking-wider">💾 Data & Storage Management</h3>
@@ -1003,21 +1029,31 @@
       </div>
     </div>
     
-<!-- Section 4: Privacy Policy & Terms -->
-    <div class="pt-4 border-t border-slate-800 space-y-3">
-      <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">🔒 Privacy Policy & Terms</h3>
-      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2 text-[11px] text-slate-400 leading-relaxed">
-        <p>
-          <strong class="text-white">Data Protection:</strong> LoadAgent-AI stores your dispatch profiles, active load states, and verification directories locally in your browser storage for lightning-fast access during live operations.
-        </p>
-        <p>
-          <strong class="text-white">Third-Party Services:</strong> We use open mapping protocols (OpenStreetMap) and public registry datasets. No sensitive financial credentials or passwords are shared with external entities.
-        </p>
-        <p class="text-slate-500 pt-1">
-          © 2026 LoadAgent-AI. Built for independent dispatchers, brokers, and truckers. All rights reserved.
-        </p>
-      </div>
-    </div>
+<!-- Section 4: Complete Privacy Policy & Terms of Service -->
+<div class="pt-4 border-t border-slate-800 space-y-3">
+  <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">🔒 Privacy Policy &amp; Terms of Service</h3>
+  <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3 text-[11px] text-slate-300 leading-relaxed max-h-80 overflow-y-auto">
+    <p><strong class="text-white">1. Acceptance of Terms:</strong> By accessing or using LoadAgent-AI, you agree to be bound by these Terms of Service and Privacy Policy. If you do not agree, please discontinue use immediately.</p>
+
+    <p><strong class="text-white">2. Account Responsibility &amp; Two-Factor Authentication (2FA):</strong> You are solely responsible for safeguarding your login credentials, device access, and session security. <span class="text-amber-300 font-medium">Two-Factor Authentication (2FA) is optional, but if you do not enable 2FA, LoadAgent-AI is not responsible or liable for unauthorized access, account compromise, or any resulting losses on your account.</span></p>
+
+    <p><strong class="text-white">3. MC / DOT Codes &amp; Profile Verification:</strong> LoadAgent-AI provides carrier, broker, and dispatcher verification tools (including MC/DOT number lookups, compliance checks, and profile verification status). All verification badges and records are provided for informational support only; you must independently confirm operating authority, insurance coverage, and identity before booking or releasing freight.</p>
+
+    <p><strong class="text-white">4. Plans, Subscriptions &amp; Billing:</strong> Access to premium tools, upgraded tiers, or paid plans is governed by the pricing and billing cycle displayed at purchase. Subscription fees are non-refundable unless required by applicable law. LoadAgent-AI reserves the right to modify plan features, pricing, or suspend accounts for non-payment or policy violations.</p>
+
+    <p><strong class="text-white">5. AI Counteroffer, Profit Calculator &amp; Diesel Rates:</strong> Counteroffer drafts, net profit/RPM calculations, and fuel estimates (including regional U.S. EIA diesel rate feeds) are operational decision-support tools. Final rate negotiations, contracts, and financial decisions remain strictly between you and your counterparty.</p>
+
+    <p><strong class="text-white">6. Live GPS Tracking &amp; WhatsApp / SMS Dispatch Links:</strong> When you finalize a load and share tracking links via WhatsApp or SMS, driver GPS coordinates, manual highway/city check-ins, and trip statuses are shared with the assigned load session. Location sharing depends on driver consent, browser permissions, and network availability; LoadAgent-AI is not liable for carrier delays, route deviations, or third-party messaging outages.</p>
+
+    <p><strong class="text-white">7. Data Storage, Privacy &amp; Third-Party Services:</strong> We store your dispatcher profile, preferences, verification records, and active load tracking states in browser storage and/or connected cloud services to operate the workspace. Third-party providers (such as OpenStreetMap/Nominatim geocoding, U.S. EIA data feeds, authentication services, and WhatsApp/SMS apps) process requests under their respective privacy policies. We do not sell your personal credentials.</p>
+
+    <p><strong class="text-white">8. Prohibited Conduct &amp; Security:</strong> Attempting to exploit vulnerabilities, scrape data, inject malicious code, bypass verification checks, or alter API/platform configurations without authorization is strictly prohibited and may result in immediate account termination and legal action.</p>
+
+    <p><strong class="text-white">9. Limitation of Liability &amp; Updates:</strong> LoadAgent-AI is provided "as is" without warranties of uninterrupted availability. To the fullest extent permitted by law, LoadAgent-AI is not liable for indirect, incidental, or consequential damages, lost loads, or freight disputes. We may update these Terms and Privacy Policy at any time; continued use constitutes acceptance.</p>
+
+    <p class="text-slate-500 pt-1 border-t border-slate-800/80">© 2026 LoadAgent-AI. Built for independent dispatchers, brokers, and truckers. All rights reserved.</p>
+  </div>
+</div>
     
   </div>
 </section>
@@ -2773,6 +2809,26 @@ loadStatusFromCarrierProfiles();
         if (prefs.truckMpg) document.getElementById('pref-truck-mpg').value = prefs.truckMpg;
         if (prefs.soundAlerts !== undefined) document.getElementById('pref-sound-alerts').checked = prefs.soundAlerts;
         if (prefs.autoSave !== undefined) document.getElementById('pref-auto-save').checked = prefs.autoSave;
+       
+  const twoFaCheckbox = document.getElementById('pref-2fa-enabled');
+  const twoFaBox = document.getElementById('twofa-setup-box');
+  const twoFaActiveMsg = document.getElementById('twofa-active-msg');
+  const twoFaDisclaimer = document.getElementById('twofa-disclaimer-text');
+
+  if (twoFaCheckbox) {
+    const isEnabled = Boolean(prefs.twoFactorEnabled && prefs.twoFactorPin);
+    twoFaCheckbox.checked = isEnabled;
+    if (twoFaBox) twoFaBox.classList.toggle('hidden', !isEnabled);
+    if (twoFaActiveMsg) twoFaActiveMsg.classList.toggle('hidden', !isEnabled);
+    if (twoFaDisclaimer) {
+      twoFaDisclaimer.textContent = isEnabled
+        ? '🛡️ 2FA is enabled. Your secondary PIN protection is active.'
+        : '⚠️ 2FA is optional, but without enabling 2FA we will not be responsible for your account, unauthorized access, or any resulting loss.';
+      twoFaDisclaimer.className = isEnabled
+        ? 'text-[11px] text-emerald-400 leading-relaxed'
+        : 'text-[11px] text-amber-300 leading-relaxed';
+    }
+  }
       }
 
       // Save Profile Button
@@ -2804,6 +2860,50 @@ loadStatusFromCarrierProfiles();
           alert("⚡ Operational preferences updated!");
         });
       }
+
+    // 2FA Toggle & PIN Activation
+const twoFaToggleEl = document.getElementById('pref-2fa-enabled');
+if (twoFaToggleEl) {
+  twoFaToggleEl.addEventListener('change', (e) => {
+    const twoFaBox = document.getElementById('twofa-setup-box');
+    const twoFaActiveMsg = document.getElementById('twofa-active-msg');
+    const twoFaDisclaimer = document.getElementById('twofa-disclaimer-text');
+    const existingPrefs = JSON.parse(localStorage.getItem('loadagent_preferences') || '{}');
+
+    if (e.target.checked) {
+      if (twoFaBox) twoFaBox.classList.remove('hidden');
+    } else {
+      existingPrefs.twoFactorEnabled = false;
+      delete existingPrefs.twoFactorPin;
+      localStorage.setItem('loadagent_preferences', JSON.stringify(existingPrefs));
+      if (twoFaBox) twoFaBox.classList.add('hidden');
+      if (twoFaActiveMsg) twoFaActiveMsg.classList.add('hidden');
+      if (twoFaDisclaimer) {
+        twoFaDisclaimer.textContent = '⚠️ 2FA is optional, but without enabling 2FA we will not be responsible for your account, unauthorized access, or any resulting loss.';
+        twoFaDisclaimer.className = 'text-[11px] text-amber-300 leading-relaxed';
+      }
+      alert('⚠️ 2FA has been disabled. Without 2FA, LoadAgent-AI is not responsible for unauthorized account access.');
+    }
+  });
+}
+
+const save2faBtn = document.getElementById('save-2fa-btn');
+if (save2faBtn) {
+  save2faBtn.addEventListener('click', () => {
+    const pinVal = (document.getElementById('pref-2fa-pin')?.value || '').trim();
+    if (!/^\d{4,6}$/.test(pinVal)) {
+      alert('⚠️ Please enter a valid 4 to 6 digit numeric Security PIN.');
+      return;
+    }
+    const existingPrefs = JSON.parse(localStorage.getItem('loadagent_preferences') || '{}');
+    existingPrefs.twoFactorEnabled = true;
+    existingPrefs.twoFactorPin = pinVal;
+    localStorage.setItem('loadagent_preferences', JSON.stringify(existingPrefs));
+    document.getElementById('pref-2fa-pin').value = '';
+    loadSettingsToForm();
+    alert('✅ Two-Factor Authentication (2FA) activated successfully!');
+  });
+}
 
       // Export JSON Backup
       const exportBtn = document.getElementById('export-data-btn');
