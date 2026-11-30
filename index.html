@@ -4214,42 +4214,86 @@ document.addEventListener("DOMContentLoaded", () => {
   'use strict';
 
   const BRIDGE_CHANNEL = 'LOADAGENT_EXT_BRIDGE';
-  const VIP_FREE_EMAILS = new Set([
+  const FALLBACK_VIP_EMAILS = new Set([
     'zain.loadagent@gmail.com',
     'tanolizain840@gmail.com',
     'aj.freelancevideoeditor@gmail.com'
   ]);
 
-  function getActiveEmail() {
-    try {
-      const keys = [
-        'la_user_email',
-        'loadagent_user_email',
-        'la_current_email',
-        'la_user',
-        'user_profile',
-        'la_session'
-      ];
-      for (const key of keys) {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        const trimmed = raw.trim();
-        if (trimmed.includes('@') && !trimmed.startsWith('{')) {
-          return trimmed.toLowerCase();
-        }
-        if (trimmed.startsWith('{')) {
-          const obj = JSON.parse(trimmed);
-          const found = obj.email || obj.userEmail || obj.user?.email || '';
-          if (found) return String(found).trim().toLowerCase();
+  function isVipEmail(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return false;
+    if (window.LoadAgentSecurityGuard && typeof window.LoadAgentSecurityGuard.isVipFreeEmail === 'function') {
+      return Boolean(window.LoadAgentSecurityGuard.isVipFreeEmail(clean));
+    }
+    return FALLBACK_VIP_EMAILS.has(clean);
+  }
+
+  function extractEmailFromValue(val) {
+    if (!val) return '';
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (!trimmed) return '';
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          return extractEmailFromValue(JSON.parse(trimmed));
+        } catch (_) {}
+      }
+      const match = trimmed.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+      return match ? match[0].toLowerCase() : '';
+    }
+    if (typeof val === 'object') {
+      for (const prop of ['email', 'userEmail', 'currentEmail', 'loginEmail']) {
+        if (typeof val[prop] === 'string' && val[prop].includes('@')) {
+          return val[prop].trim().toLowerCase();
         }
       }
+      if (val.user) {
+        const nested = extractEmailFromValue(val.user);
+        if (nested) return nested;
+      }
+      if (val.profile) {
+        const nested = extractEmailFromValue(val.profile);
+        if (nested) return nested;
+      }
+    }
+    return '';
+  }
+
+  function getActiveEmail() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        const found = extractEmailFromValue(localStorage.getItem(key));
+        if (isVipEmail(found)) return found;
+      }
     } catch (_) {}
+
+    try {
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const key = sessionStorage.key(i);
+        if (!key) continue;
+        const found = extractEmailFromValue(sessionStorage.getItem(key));
+        if (isVipEmail(found)) return found;
+      }
+    } catch (_) {}
+
+    try {
+      const text = String(document.body?.innerText || '');
+      const matches = text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) || [];
+      for (const m of matches) {
+        const lower = m.toLowerCase();
+        if (isVipEmail(lower)) return lower;
+      }
+    } catch (_) {}
+
     return '';
   }
 
   function getAccessState() {
     const email = getActiveEmail();
-    const isVipFree = Boolean(email && VIP_FREE_EMAILS.has(email));
+    const isVipFree = isVipEmail(email);
 
     if (isVipFree) {
       return {
@@ -4353,7 +4397,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (_) {}
 
     if (state.isVipFree) {
-      updateBridgeStatus('Free testing access active (VIP test email)', 'active');
+      updateBridgeStatus('VIP test access active — Extension unlocked', 'active');
     } else if (state.hasPaidPlan) {
       updateBridgeStatus('Paid plan active — Extension sync ready', 'active');
     } else {
@@ -4376,7 +4420,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (msg.type === 'EXT_PONG' || msg.type === 'PLAN_SYNCED') {
       if (state.isVipFree) {
-        updateBridgeStatus('Extension synced (Free testing access active)', 'active');
+        updateBridgeStatus('Extension synced (VIP test access active)', 'active');
       } else if (state.hasPaidPlan && msg.allowed) {
         updateBridgeStatus('Connected & synced with Gmail auto-reply', 'active');
       } else {
@@ -4393,7 +4437,7 @@ document.addEventListener("DOMContentLoaded", () => {
         syncBridge(true);
         const state = getAccessState();
         if (!state.hasPaidPlan && !state.isVipFree) {
-          alert('Chrome Extension paid plan walon ke liye hai. Free plan mein extension allow nahi hai.');
+          alert('The Chrome Extension is available on paid plans only. Free accounts cannot enable the extension.');
         }
       });
     }
