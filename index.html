@@ -3816,10 +3816,22 @@ document.addEventListener("DOMContentLoaded", () => {
 })();
 
     // =========================================================
-// ALL-VIEWS FLOATING AI ASSISTANT CHATBOT (END OF FILE)
+// ALL-VIEWS FLOATING AI CHATBOT (DIRECT GEMINI API + FALLBACK)
 // =========================================================
 (function initLoadAgentFloatingChatbot() {
   if (document.getElementById('la-ai-chatbot-root')) return;
+
+  // Apni alag Gemini API key yahan daalein (OpenAI nahi)
+  const LA_GEMINI_CONFIG = {
+    geminiApiKey:'AQ.Ab8RN6KCyKpYMsliFmw_8Uqc-SjxDQ_EZPsGtnPJLnznvzkVyA',
+    model: 'gemini-2.5-flash',
+    systemPrompt:
+      'You are LoadAgent AI Assistant for a trucking, freight dispatch, and broker platform. ' +
+      'Help users clearly and concisely with Live Load & GPS Tracking, MC/DOT Verification, ' +
+      'Profit Calculator & RPM, AI Counteroffer, EIA Diesel Rates, Settings & optional 2FA ' +
+      '(2FA is optional, without it LoadAgent-AI is not responsible for unauthorized account access), ' +
+      'and Support (24h reply via +92 327 5010208, +92 344 1910297, zain.loadagent@gmail.com, or Instant Problem Report).'
+  };
 
   const root = document.createElement('div');
   root.id = 'la-ai-chatbot-root';
@@ -3832,7 +3844,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <span class="text-base">🤖</span>
           <div>
             <p class="text-xs font-bold text-white">LoadAgent AI Assistant</p>
-            <p class="text-[10px] text-emerald-400">● Online · All Features &amp; Support</p>
+            <p id="la-ai-mode-badge" class="text-[10px] text-emerald-400">● AI Ready · Direct Gemini + Fallback</p>
           </div>
         </div>
         <button type="button" id="la-ai-chat-close" class="text-slate-400 hover:text-white text-sm px-1.5 py-0.5">✕</button>
@@ -3852,7 +3864,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       <form id="la-ai-chat-form" class="border-t border-slate-800 p-2.5 bg-slate-950 flex gap-2">
         <input type="text" id="la-ai-chat-input" placeholder="Ask LoadAgent AI..." class="flex-1 bg-slate-900 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-1.5 text-xs text-white">
-        <button type="submit" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-3 py-1.5 rounded-xl text-xs">Send</button>
+        <button type="submit" id="la-ai-chat-send" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-3 py-1.5 rounded-xl text-xs">Send</button>
       </form>
     </div>
 
@@ -3869,19 +3881,24 @@ document.addEventListener("DOMContentLoaded", () => {
   const closeBtn = document.getElementById('la-ai-chat-close');
   const form = document.getElementById('la-ai-chat-form');
   const input = document.getElementById('la-ai-chat-input');
+  const sendBtn = document.getElementById('la-ai-chat-send');
   const messagesEl = document.getElementById('la-ai-chat-messages');
+  const modeBadge = document.getElementById('la-ai-mode-badge');
+
+  const chatHistory = [];
 
   function appendBubble(text, sender) {
     const div = document.createElement('div');
     div.className = sender === 'user'
-      ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-100 rounded-xl p-2.5 ml-6 leading-relaxed'
-      : 'bg-slate-800/90 text-slate-200 rounded-xl p-2.5 mr-4 leading-relaxed';
+      ? 'bg-emerald-500/20 border border-emerald-500/30 text-emerald-100 rounded-xl p-2.5 ml-6 leading-relaxed whitespace-pre-line'
+      : 'bg-slate-800/90 text-slate-200 rounded-xl p-2.5 mr-4 leading-relaxed whitespace-pre-line';
     div.textContent = text;
     messagesEl.appendChild(div);
     messagesEl.scrollTop = messagesEl.scrollHeight;
+    return div;
   }
 
-  function generateAssistantReply(q) {
+  function localFallbackReply(q) {
     const s = q.toLowerCase();
     if (s.includes('2fa') || s.includes('pin') || s.includes('security')) {
       return 'Go to Settings → Two-Factor Authentication (2FA), toggle it ON, and set a 4–6 digit PIN. 2FA is optional, but without enabling 2FA LoadAgent-AI is not responsible for unauthorized account access.';
@@ -3898,7 +3915,65 @@ document.addEventListener("DOMContentLoaded", () => {
     if (s.includes('mc') || s.includes('dot') || s.includes('verif')) {
       return 'Open Account Status and search by Company Name, MC#, or DOT# to review verification status and safety details before booking.';
     }
-    return 'I can help you with 2FA setup, Live Load Tracking, MC/DOT Verification, Profit/RPM & Counteroffers, EIA Diesel Rates, or 24-hour Support & Instant Problem Reports. What would you like to check?';
+    return 'I can help you with 2FA setup, Live Load Tracking, MC/DOT Verification, Profit/RPM & Counteroffers, EIA Diesel Rates, or 24-hour Support & Instant Problem Reports.';
+  }
+
+  async function askDirectGemini(userText) {
+    chatHistory.push({ role: 'user', parts: [{ text: userText }] });
+    const trimmedHistory = chatHistory.slice(-10);
+
+    const key = (LA_GEMINI_CONFIG.geminiApiKey || '').trim();
+    if (!key) {
+      if (modeBadge) modeBadge.textContent = '● Smart Fallback (Add Gemini Key)';
+      const fallback = localFallbackReply(userText);
+      chatHistory.push({ role: 'model', parts: [{ text: fallback }] });
+      return fallback;
+    }
+
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(LA_GEMINI_CONFIG.model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: LA_GEMINI_CONFIG.systemPrompt }] },
+          contents: trimmedHistory
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+
+      const answer = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (!answer) throw new Error('Empty response');
+
+      if (modeBadge) modeBadge.textContent = '● Live Gemini Connected';
+      chatHistory.push({ role: 'model', parts: [{ text: answer }] });
+      return answer;
+    } catch (_) {
+      if (modeBadge) modeBadge.textContent = '● Smart Fallback Active';
+      const fallback = localFallbackReply(userText);
+      chatHistory.push({ role: 'model', parts: [{ text: fallback }] });
+      return fallback;
+    }
+  }
+
+  async function handleUserQuestion(q) {
+    const cleanQ = (q || '').trim();
+    if (!cleanQ) return;
+
+    appendBubble(cleanQ, 'user');
+    input.value = '';
+    input.disabled = true;
+    if (sendBtn) sendBtn.disabled = true;
+
+    const thinkingBubble = appendBubble('Thinking...', 'bot');
+    const answer = await askDirectGemini(cleanQ);
+    thinkingBubble.textContent = answer;
+
+    input.disabled = false;
+    if (sendBtn) sendBtn.disabled = false;
+    input.focus();
   }
 
   toggleBtn.addEventListener('click', () => panel.classList.toggle('hidden'));
@@ -3906,19 +3981,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.querySelectorAll('.la-quick-q').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const q = btn.getAttribute('data-q');
-      appendBubble(q, 'user');
-      appendBubble(generateAssistantReply(q), 'bot');
+      handleUserQuestion(btn.getAttribute('data-q'));
     });
   });
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const q = (input.value || '').trim();
-    if (!q) return;
-    appendBubble(q, 'user');
-    appendBubble(generateAssistantReply(q), 'bot');
-    input.value = '';
+    handleUserQuestion(input.value);
   });
 })();
   </script>
