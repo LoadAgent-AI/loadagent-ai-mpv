@@ -4069,164 +4069,23 @@ document.addEventListener("DOMContentLoaded", () => {
   'use strict';
 
   const BRIDGE_CHANNEL = 'LOADAGENT_EXT_BRIDGE';
-
-  function getActivePlanInfo() {
-    let hasPaidPlan = false;
-    let expiresAt = 0;
-
-    try {
-      const raw =
-        localStorage.getItem('la_plan_state') ||
-        localStorage.getItem('loadagent_plan') ||
-        localStorage.getItem('la_subscription') ||
-        '';
-
-      if (raw) {
-        if (raw.trim().startsWith('{')) {
-          const parsed = JSON.parse(raw);
-          const tier = String(parsed.plan || parsed.tier || '').toLowerCase();
-          hasPaidPlan = Boolean(
-            parsed.hasPaidPlan ||
-            parsed.isPaid ||
-            (tier && tier !== 'free' && tier !== 'none')
-          );
-          expiresAt = Number(parsed.expiresAt || parsed.expiry || 0);
-        } else {
-          const val = raw.trim().toLowerCase();
-          hasPaidPlan = val !== '' && val !== 'free' && val !== 'none';
-        }
-      }
-    } catch (_) {}
-
-    const notExpired = !expiresAt || Date.now() <= expiresAt;
-    return {
-      hasPaidPlan: Boolean(hasPaidPlan && notExpired),
-      expiresAt
-    };
-  }
-
-  function updateBridgeUi(text, mode) {
-    const statusEl = document.getElementById('ext-bridge-status');
-    const btnEl = document.getElementById('ext-sync-btn');
-
-    if (statusEl) {
-      statusEl.textContent = text;
-      statusEl.classList.remove('text-slate-400', 'text-emerald-400', 'text-amber-400', 'text-rose-400');
-      if (mode === 'active') statusEl.classList.add('text-emerald-400');
-      else if (mode === 'locked') statusEl.classList.add('text-amber-400');
-      else if (mode === 'error') statusEl.classList.add('text-rose-400');
-      else statusEl.classList.add('text-slate-400');
-    }
-
-    if (btnEl) {
-      btnEl.textContent = mode === 'active' ? 'Sync Extension' : 'Extension Ready';
-    }
-  }
-
-  function syncExtensionBridge(forcePing = true) {
-    if (window.LoadAgentSecurityGuard && !window.LoadAgentSecurityGuard.isAllowedOrigin()) {
-      updateBridgeUi('Origin restricted by security guard', 'error');
-      return;
-    }
-
-    const plan = getActivePlanInfo();
-
-    try {
-      window.postMessage(
-        {
-          channel: BRIDGE_CHANNEL,
-          type: 'SYNC_PLAN_STATE',
-          hasPaidPlan: plan.hasPaidPlan,
-          expiresAt: plan.expiresAt
-        },
-        window.location.origin
-      );
-
-      if (forcePing) {
-        window.postMessage(
-          {
-            channel: BRIDGE_CHANNEL,
-            type: 'EXT_PING'
-          },
-          window.location.origin
-        );
-      }
-    } catch (_) {}
-
-    if (!plan.hasPaidPlan) {
-      updateBridgeUi('Paid plan required — Free plan extension disabled', 'locked');
-    } else {
-      updateBridgeUi('Paid plan active — Waiting for extension response...', 'active');
-    }
-  }
-
-  window.addEventListener('message', (event) => {
-    const guard = window.LoadAgentSecurityGuard;
-    if (guard && typeof guard.isValidExtensionMessage === 'function') {
-      if (!guard.isValidExtensionMessage(event)) return;
-    } else if (event.source !== window) {
-      return;
-    }
-
-    const msg = event.data;
-    if (!msg || msg.channel !== BRIDGE_CHANNEL) return;
-
-    const plan = getActivePlanInfo();
-
-    if (msg.type === 'EXT_PONG' || msg.type === 'PLAN_SYNCED') {
-      if (!plan.hasPaidPlan) {
-        updateBridgeUi('Extension detected — Upgrade to paid plan to enable', 'locked');
-      } else if (msg.allowed) {
-        updateBridgeUi('Connected & synced with Gmail auto-reply (Paid Plan)', 'active');
-      } else {
-        updateBridgeUi('Extension locked — Plan inactive or expired', 'locked');
-      }
-    }
-  });
-
-  function bindExtensionBar() {
-    const btnEl = document.getElementById('ext-sync-btn');
-    if (btnEl && !btnEl.dataset.laBound) {
-      btnEl.dataset.laBound = 'true';
-      btnEl.addEventListener('click', () => {
-        syncExtensionBridge(true);
-        const plan = getActivePlanInfo();
-        if (!plan.hasPaidPlan) {
-          alert(
-            'Chrome Extension paid plan walon ke liye hai. Free plan mein extension allow nahi hai.'
-          );
-        }
-      });
-    }
-
-    syncExtensionBridge(true);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bindExtensionBar);
-  } else {
-    bindExtensionBar();
-  }
-})();
-        </script>
-  <script>
-(function () {
-  'use strict';
-
-  const BRIDGE_CHANNEL = 'LOADAGENT_EXT_BRIDGE';
-  const FALLBACK_VIP_EMAILS = new Set([
+  const VIP_FREE_EMAILS = new Set([
     'zain.loadagent@gmail.com',
     'tanolizain840@gmail.com',
     'aj.freelancevideoeditor@gmail.com'
   ]);
 
+  function normalizeEmail(email) {
+    return String(email || '').trim().toLowerCase();
+  }
+
   function isVipEmail(email) {
-    const clean = String(email || '').trim().toLowerCase();
+    const clean = normalizeEmail(email);
     if (!clean) return false;
     if (window.LoadAgentSecurityGuard && typeof window.LoadAgentSecurityGuard.isVipFreeEmail === 'function') {
       return Boolean(window.LoadAgentSecurityGuard.isVipFreeEmail(clean));
     }
-    return FALLBACK_VIP_EMAILS.has(clean);
+    return VIP_FREE_EMAILS.has(clean);
   }
 
   function extractEmailFromValue(val) {
@@ -4431,15 +4290,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function init() {
     const btnEl = document.getElementById('ext-sync-btn');
-    if (btnEl && !btnEl.dataset.laBound) {
-      btnEl.dataset.laBound = 'true';
-      btnEl.addEventListener('click', () => {
-        syncBridge(true);
-        const state = getAccessState();
-        if (!state.hasPaidPlan && !state.isVipFree) {
+    if (btnEl && !btnEl.dataset.laCleanBound) {
+      btnEl.dataset.laCleanBound = 'true';
+      btnEl.addEventListener(
+        'click',
+        (e) => {
+          e.stopImmediatePropagation();
+          syncBridge(true);
+          const state = getAccessState();
+          if (state.isVipFree || state.hasPaidPlan) {
+            return;
+          }
           alert('The Chrome Extension is available on paid plans only. Free accounts cannot enable the extension.');
-        }
-      });
+        },
+        true
+      );
     }
 
     syncBridge(true);
