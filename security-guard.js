@@ -91,6 +91,30 @@
     };
   }
 
+  const VIP_FREE_EMAILS = new Set([
+    'zain.loadagent@gmail.com',
+    'tanolizain840@gmail.com',
+    'aj.freelancevideoeditor@gmail.com'
+  ]);
+
+  function isVipFreeEmail(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    return Boolean(clean && VIP_FREE_EMAILS.has(clean));
+  }
+
+  function hasFullPlatformAccess(email, hasPaidPlan = false, expiresAt = 0) {
+    if (isVipFreeEmail(email)) {
+      return { allowed: true, reason: 'vip_test_free', bypassBilling: true };
+    }
+    const notExpired = !expiresAt || Date.now() <= Number(expiresAt);
+    const activePaid = Boolean(hasPaidPlan && notExpired);
+    return {
+      allowed: activePaid,
+      reason: activePaid ? 'paid_plan' : 'plan_required',
+      bypassBilling: false
+    };
+  }
+
   global.LoadAgentSecurityGuard = {
     isAllowedOrigin,
     sanitizeText,
