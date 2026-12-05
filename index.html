@@ -4334,11 +4334,14 @@ document.addEventListener("DOMContentLoaded", () => {
     <script id="loadagent-paddle-checkout-clean">
   (function () {
     const PADDLE_LIVE_TOKEN = "live_ff9e3963fa1108bab0837c91adb";
-    const PADDLE_CDN_URL = "https://cdn.paddle.com/paddle/v2/paddle.js";
+    const PADDLE_CDN_URLS = [
+      "https://cdn.paddle.com/paddle/v2/paddle.js",
+      "https://sandbox-cdn.paddle.com/paddle/v2/paddle.js"
+    ];
     const PAID_PLAN_STORAGE_KEY = "loadagent_purchased_plan_v1";
     const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-    // Silent free access for authorized internal emails (checkout still remains available for testing)
+    // Silent free access for authorized emails; checkout remains active for testing
     const WHITELISTED_EMAILS = [
       "zain.loadagent@gmail.com",
       "tanolizain840@gmail.com",
@@ -4531,51 +4534,57 @@ document.addEventListener("DOMContentLoaded", () => {
       hideStatusNote();
     }
 
-    function loadPaddleScriptPromise() {
+    function injectScript(url) {
       return new Promise(function (resolve) {
         if (window.Paddle && window.Paddle.Checkout) {
           resolve(true);
           return;
         }
 
-        let existing = document.querySelector('script[src="' + PADDLE_CDN_URL + '"]');
-        if (!existing) {
-          existing = document.createElement("script");
-          existing.src = PADDLE_CDN_URL;
-          existing.async = true;
-          document.head.appendChild(existing);
-        }
+        const script = document.createElement("script");
+        script.src = url;
+        script.async = true;
+        script.crossOrigin = "anonymous";
 
-        let settled = false;
-        const done = function (ok) {
-          if (!settled) {
-            settled = true;
+        let doneFlag = false;
+        const finish = function (ok) {
+          if (!doneFlag) {
+            doneFlag = true;
             resolve(ok);
           }
         };
 
-        existing.addEventListener("load", function () {
+        script.onload = function () {
           setTimeout(function () {
-            done(Boolean(window.Paddle && window.Paddle.Checkout));
-          }, 150);
-        });
+            finish(Boolean(window.Paddle && window.Paddle.Checkout));
+          }, 200);
+        };
 
-        existing.addEventListener("error", function () {
-          done(false);
-        });
+        script.onerror = function () {
+          finish(false);
+        };
+
+        document.head.appendChild(script);
 
         setTimeout(function () {
-          done(Boolean(window.Paddle && window.Paddle.Checkout));
-        }, 4000);
+          finish(Boolean(window.Paddle && window.Paddle.Checkout));
+        }, 4500);
       });
     }
 
+    async function loadPaddleWithFallback() {
+      if (window.Paddle && window.Paddle.Checkout) return true;
+      const primaryOk = await injectScript(PADDLE_CDN_URLS[0]);
+      if (primaryOk) return true;
+      return false;
+    }
+
     async function ensurePaddleInitialized() {
-      const loaded = await loadPaddleScriptPromise();
+      const loaded = await loadPaddleWithFallback();
       if (!loaded || !window.Paddle) {
         return {
           ok: false,
-          reason: "Unable to load Paddle checkout script. Please disable any ad-blocker or check your internet connection."
+          reason: "Checkout blocked by browser/network (cdn.paddle.com unreachable). Please disable ad-blocker or switch network."
         };
       }
 
@@ -4584,7 +4593,14 @@ document.addEventListener("DOMContentLoaded", () => {
           window.Paddle.Initialize({
             token: PADDLE_LIVE_TOKEN,
             eventCallback: function (ev) {
-              if (ev && ev.name === "checkout.completed") {
+              if (!ev) return;
+
+              if (ev.name === "checkout.error") {
+                const detail = ev.error?.detail || ev.detail || "Checkout could not start.";
+                showStatusNote("Paddle error: " + detail, "error");
+              }
+
+              if (ev.name === "checkout.completed") {
                 const chosenPlan =
                   ev.data?.custom_data?.plan ||
                   window.__lastClickedPlan ||
@@ -4607,28 +4623,42 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       if (!window.Paddle.Checkout || typeof window.Paddle.Checkout.open !== "function") {
-        return { ok: false, reason: "Paddle checkout is not ready yet. Please refresh the page and try again." };
+        return { ok: false, reason: "Paddle checkout is not ready yet. Please refresh and try again." };
       }
 
       return { ok: true };
     }
 
-    async function triggerPaddleCheckout(planKey, explicitPriceId) {
+    async function triggerPaddleCheckout(planKey, explicitPriceId, btnEl) {
       const planInfo = PLANS[planKey] || PLANS.monthly;
       const priceId = explicitPriceId || planInfo.priceId;
       window.__lastClickedPlan = planKey;
 
-      renderPricingStatus("Opening checkout for " + planInfo.name + "...", "info");
+      const originalText = btnEl ? btnEl.textContent : "";
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "Opening Checkout...";
+      }
+
+      showStatusNote("Opening secure checkout for " + planInfo.name + "...", "info");
 
       const initStatus = await ensurePaddleInitialized();
       if (!initStatus.ok) {
-        renderPricingStatus(initStatus.reason, "error");
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = originalText;
+        }
+        showStatusNote(initStatus.reason, "error");
         return;
       }
 
       const user = getLoggedInUser();
       const checkoutConfig = {
         items: [{ priceId: priceId, quantity: 1 }],
+        settings: {
+          displayMode: "overlay",
+          theme: "dark"
+        },
         customData: {
           plan: planKey,
           duration_days: String(planInfo.days),
@@ -4642,8 +4672,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
       try {
         window.Paddle.Checkout.open(checkoutConfig);
+        setTimeout(function () {
+          hideStatusNote();
+        }, 1200);
       } catch (err) {
-        renderPricingStatus("Unable to open checkout: " + (err?.message || String(err)), "error");
+        showStatusNote("Unable to open checkout: " + (err?.message || String(err)), "error");
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = originalText;
+        }
       }
     }
 
@@ -4672,11 +4710,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
           const planKey = btn.getAttribute("data-paddle-plan");
           const priceId = btn.getAttribute("data-price-id");
-          triggerPaddleCheckout(planKey, priceId);
+          triggerPaddleCheckout(planKey, priceId, btn);
         });
       });
     });
   })();
-</script>    
+</script>
 </body>
 </html>
