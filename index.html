@@ -4713,6 +4713,21 @@ document.addEventListener("DOMContentLoaded", () => {
           triggerPaddleCheckout(planKey, priceId, btn);
         });
       });
+      document.addEventListener("click", function (e) {
+  const btn = e.target && e.target.closest ? e.target.closest("[data-paddle-plan]") : null;
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const planKey = btn.getAttribute("data-paddle-plan");
+  const priceId = btn.getAttribute("data-price-id");
+  triggerPaddleCheckout(planKey, priceId, btn);
+}, true);
+
+if (document.readyState !== "loading") {
+  ensurePaddleInitialized().then(function () {
+    renderPricingStatus();
+  });
+}
     });
   })();
 </script>
