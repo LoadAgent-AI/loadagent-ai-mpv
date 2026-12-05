@@ -1380,7 +1380,7 @@
           <span>💎</span> Pro Dispatcher Plans & Pricing
         </h2>
         <p class="text-xs text-slate-400 mt-0.5">
-          Select a plan to complete payment. Full access runs for your selected plan duration once purchased.
+          Choose a plan for full access during your selected plan period.
         </p>
       </div>
       <span id="pricing-badge" class="text-[11px] bg-sky-500/10 text-sky-400 border border-sky-500/30 px-2.5 py-1 rounded-full font-medium">
@@ -1475,12 +1475,10 @@
       </div>
     </div>
 
-    <!-- Status / Purchase Requirement Note -->
-    <div id="pricing-status-note" class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-center text-[11px] text-slate-300">
-      Please select and buy a plan to activate access (Weekly: 7 days, Monthly: 30 days, Yearly: 365 days).
-    </div>
+    <!-- Dynamic Status Box (Hidden by default; shown only after purchase or on last day) -->
+    <div id="pricing-status-note" class="hidden rounded-xl p-3.5 text-center text-[11px]"></div>
   </div>
-</section>
+</section>   
     </main>
   </div>
 
@@ -4333,14 +4331,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 })();
 
-    <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script id="loadagent-paddle-checkout-clean">
+    <script id="loadagent-paddle-checkout-clean">
   (function () {
     const PADDLE_LIVE_TOKEN = "live_ff9e3963fa1108bab0837c91adb";
+    const PADDLE_CDN_URL = "https://cdn.paddle.com/paddle/v2/paddle.js";
     const PAID_PLAN_STORAGE_KEY = "loadagent_purchased_plan_v1";
+    const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-    // Only these 3 emails get free entries/access; payment checkout still works for them for testing.
-    const FREE_TEST_EMAILS = [
+    // Silent free access for authorized internal emails (checkout still remains available for testing)
+    const WHITELISTED_EMAILS = [
       "zain.loadagent@gmail.com",
       "tanolizain840@gmail.com",
       "aj.freelancevideoeditor@gmail.com"
@@ -4394,9 +4393,9 @@ document.addEventListener("DOMContentLoaded", () => {
       return { email: "", id: "" };
     }
 
-    function hasFreeEmailAccess(email) {
+    function isWhitelistedUser(email) {
       const e = cleanEmail(email);
-      return Boolean(e && FREE_TEST_EMAILS.includes(e));
+      return Boolean(e && WHITELISTED_EMAILS.includes(e));
     }
 
     function readPurchasedPlan() {
@@ -4425,7 +4424,7 @@ document.addEventListener("DOMContentLoaded", () => {
         days: cfg.days,
         email: cleanEmail(email),
         purchasedAt: now,
-        expiresAt: now + cfg.days * 24 * 60 * 60 * 1000
+        expiresAt: now + cfg.days * ONE_DAY_MS
       };
 
       try {
@@ -4439,87 +4438,145 @@ document.addEventListener("DOMContentLoaded", () => {
       const user = getLoggedInUser();
       const purchased = readPurchasedPlan();
 
-      // Paid plan active only if actually purchased and within duration (7 / 30 / 365 days)
       if (purchased && purchased.purchased && Number(purchased.expiresAt) > Date.now()) {
         const sameUser = !purchased.email || !user.email || cleanEmail(purchased.email) === user.email;
         if (sameUser) {
+          const remainingMs = Number(purchased.expiresAt) - Date.now();
+          const isLastDay = remainingMs > 0 && remainingMs <= ONE_DAY_MS;
           return {
             hasAccess: true,
             type: "paid",
             planName: purchased.planName,
             days: purchased.days,
             expiresAt: Number(purchased.expiresAt),
+            isLastDay: isLastDay,
             email: user.email || purchased.email
           };
         }
       }
 
-      // Free entries allowed strictly for the 3 specified emails
-      if (hasFreeEmailAccess(user.email)) {
+      if (isWhitelistedUser(user.email)) {
         return {
           hasAccess: true,
-          type: "free_test",
-          planName: "Free Test Access",
+          type: "whitelisted",
+          planName: "Authorized Access",
           days: null,
           expiresAt: null,
+          isLastDay: false,
           email: user.email
         };
       }
 
-      // Everyone else must buy a plan; no plan is shown as active by default
       return {
         hasAccess: false,
-        type: "buy_required",
+        type: "none",
         planName: "None",
         days: null,
         expiresAt: null,
+        isLastDay: false,
         email: user.email
       };
     }
 
-    function renderPricingStatus(messageOverride, isError) {
+    function hideStatusNote() {
       const note = document.getElementById("pricing-status-note");
-      const badge = document.getElementById("pricing-badge");
+      if (!note) return;
+      note.textContent = "";
+      note.className = "hidden rounded-xl p-3.5 text-center text-[11px]";
+    }
+
+    function showStatusNote(text, tone) {
+      const note = document.getElementById("pricing-status-note");
       if (!note) return;
 
-      if (messageOverride) {
-        note.className = isError
-          ? "bg-rose-950/50 border border-rose-500/40 rounded-xl p-3.5 text-center text-[11px] text-rose-300"
-          : "bg-sky-950/50 border border-sky-500/40 rounded-xl p-3.5 text-center text-[11px] text-sky-300";
-        note.textContent = messageOverride;
+      const styles = {
+        success: "bg-emerald-950/50 border border-emerald-500/40 rounded-xl p-3.5 text-center text-[11px] text-emerald-300",
+        warning: "bg-amber-950/50 border border-amber-500/40 rounded-xl p-3.5 text-center text-[11px] text-amber-300",
+        error: "bg-rose-950/50 border border-rose-500/40 rounded-xl p-3.5 text-center text-[11px] text-rose-300",
+        info: "bg-sky-950/50 border border-sky-500/40 rounded-xl p-3.5 text-center text-[11px] text-sky-300"
+      };
+
+      note.className = styles[tone] || styles.info;
+      note.textContent = text;
+    }
+
+    function renderPricingStatus(customMessage, customTone) {
+      const badge = document.getElementById("pricing-badge");
+
+      if (customMessage) {
+        showStatusNote(customMessage, customTone || "info");
         return;
       }
 
       const state = getUserAccessState();
 
       if (state.type === "paid") {
-        const untilStr = new Date(state.expiresAt).toLocaleDateString();
         if (badge) badge.textContent = state.planName + " Active";
-        note.className = "bg-emerald-950/50 border border-emerald-500/40 rounded-xl p-3.5 text-center text-[11px] text-emerald-300";
-        note.textContent = state.planName + " active (" + state.days + " days). All features allowed until " + untilStr + ".";
+
+        if (state.isLastDay) {
+          showStatusNote(
+            "Your " + state.planName + " is about to expire today. Please renew to continue uninterrupted access.",
+            "warning"
+          );
+        } else {
+          showStatusNote(
+            "Thank you! You are able to use this — " + state.planName + " (" + state.days + " days full access).",
+            "success"
+          );
+        }
         return;
       }
 
       if (badge) badge.textContent = "Checkout Ready";
-
-      if (state.type === "free_test") {
-        note.className = "bg-sky-950/40 border border-sky-500/30 rounded-xl p-3.5 text-center text-[11px] text-sky-300";
-        note.textContent = "Free entries enabled for " + state.email + ". You can also click any plan button above to test Paddle checkout.";
-        return;
-      }
-
-      if (state.email) {
-        note.className = "bg-amber-950/40 border border-amber-500/30 rounded-xl p-3.5 text-center text-[11px] text-amber-300";
-        note.textContent = "Free access is not enabled for " + state.email + ". Please buy Weekly (7d), Monthly (30d), or Yearly (365d) to continue.";
-      } else {
-        note.className = "bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-center text-[11px] text-slate-300";
-        note.textContent = "Please buy a plan to unlock access (Weekly: 7 days, Monthly: 30 days, Yearly: 365 days). Free access is only for authorized test emails.";
-      }
+      hideStatusNote();
     }
 
-    function ensurePaddleInitialized() {
-      if (!window.Paddle) {
-        return { ok: false, reason: "Paddle script (cdn.paddle.com) load nahi hua. Ad-blocker / network check karein." };
+    function loadPaddleScriptPromise() {
+      return new Promise(function (resolve) {
+        if (window.Paddle && window.Paddle.Checkout) {
+          resolve(true);
+          return;
+        }
+
+        let existing = document.querySelector('script[src="' + PADDLE_CDN_URL + '"]');
+        if (!existing) {
+          existing = document.createElement("script");
+          existing.src = PADDLE_CDN_URL;
+          existing.async = true;
+          document.head.appendChild(existing);
+        }
+
+        let settled = false;
+        const done = function (ok) {
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
+
+        existing.addEventListener("load", function () {
+          setTimeout(function () {
+            done(Boolean(window.Paddle && window.Paddle.Checkout));
+          }, 150);
+        });
+
+        existing.addEventListener("error", function () {
+          done(false);
+        });
+
+        setTimeout(function () {
+          done(Boolean(window.Paddle && window.Paddle.Checkout));
+        }, 4000);
+      });
+    }
+
+    async function ensurePaddleInitialized() {
+      const loaded = await loadPaddleScriptPromise();
+      if (!loaded || !window.Paddle) {
+        return {
+          ok: false,
+          reason: "Unable to load Paddle checkout script. Please disable any ad-blocker or check your internet connection."
+        };
       }
 
       if (!window.__paddleCleanInitialized) {
@@ -4532,37 +4589,40 @@ document.addEventListener("DOMContentLoaded", () => {
                   ev.data?.custom_data?.plan ||
                   window.__lastClickedPlan ||
                   "monthly";
+                const cfg = PLANS[chosenPlan] || PLANS.monthly;
                 const user = getLoggedInUser();
                 const buyerEmail = ev.data?.customer?.email || user.email || "";
                 recordCompletedPurchase(chosenPlan, buyerEmail);
                 renderPricingStatus(
-                  "Payment completed! " + (PLANS[chosenPlan]?.name || "Plan") + " activated for " + (PLANS[chosenPlan]?.days || 30) + " days.",
-                  false
+                  "Thank you! You are able to use this — " + cfg.name + " (" + cfg.days + " days full access).",
+                  "success"
                 );
               }
             }
           });
           window.__paddleCleanInitialized = true;
         } catch (err) {
-          return { ok: false, reason: "Paddle.Initialize error: " + (err?.message || String(err)) };
+          return { ok: false, reason: "Paddle initialization error: " + (err?.message || String(err)) };
         }
       }
 
       if (!window.Paddle.Checkout || typeof window.Paddle.Checkout.open !== "function") {
-        return { ok: false, reason: "Paddle.Checkout abhi ready nahi hua. Page refresh kar ke dobara try karein." };
+        return { ok: false, reason: "Paddle checkout is not ready yet. Please refresh the page and try again." };
       }
 
       return { ok: true };
     }
 
-    function triggerPaddleCheckout(planKey, explicitPriceId) {
+    async function triggerPaddleCheckout(planKey, explicitPriceId) {
       const planInfo = PLANS[planKey] || PLANS.monthly;
       const priceId = explicitPriceId || planInfo.priceId;
       window.__lastClickedPlan = planKey;
 
-      const initStatus = ensurePaddleInitialized();
+      renderPricingStatus("Opening checkout for " + planInfo.name + "...", "info");
+
+      const initStatus = await ensurePaddleInitialized();
       if (!initStatus.ok) {
-        renderPricingStatus(initStatus.reason, true);
+        renderPricingStatus(initStatus.reason, "error");
         return;
       }
 
@@ -4581,10 +4641,9 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       try {
-        renderPricingStatus("Opening Paddle checkout for " + planInfo.name + "...", false);
         window.Paddle.Checkout.open(checkoutConfig);
       } catch (err) {
-        renderPricingStatus("Checkout open nahi ho saka: " + (err?.message || String(err)), true);
+        renderPricingStatus("Unable to open checkout: " + (err?.message || String(err)), "error");
       }
     }
 
@@ -4593,13 +4652,14 @@ document.addEventListener("DOMContentLoaded", () => {
         return getUserAccessState().hasAccess;
       },
       getAccessState: getUserAccessState,
-      isAllowedFreeEmail: hasFreeEmailAccess,
+      isAllowedFreeEmail: isWhitelistedUser,
       openCheckout: triggerPaddleCheckout
     };
 
     document.addEventListener("DOMContentLoaded", function () {
-      ensurePaddleInitialized();
-      renderPricingStatus();
+      ensurePaddleInitialized().then(function () {
+        renderPricingStatus();
+      });
 
       const section = document.getElementById("view-pricing");
       if (!section) return;
@@ -4617,6 +4677,6 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
   })();
-  </script>
+</script>    
 </body>
 </html>
